@@ -821,6 +821,7 @@ function onSession(snap){
     return;
   }
   var d = snap.val();
+  d.seconds = QUESTION_SECONDS; // Ignore old Firebase sessions that still store 30 seconds.
   d.questions = Array.prototype.slice.call(d.questions || []).map(function(q){ return {q:q.q, o:Array.prototype.slice.call(q.o || [])}; });
   var prev = S.session;
   S.session = d;
@@ -861,7 +862,7 @@ function startStudentTick(){
   S.tick = setInterval(function(){
     var ses = S.session;
     if (!ses || ses.status !== 'question') return;
-    var total = ses.seconds * 1000, left = Math.max(0, total - (performance.now() - S.qRecv));
+    var total = QUESTION_SECONDS * 1000, left = Math.max(0, total - (performance.now() - S.qRecv));
     var u = S.ui;
     if (u.num && document.body.contains(u.num)){
       u.num.textContent = String(Math.ceil(left / 1000));
@@ -875,7 +876,7 @@ function stopStudentTick(){ if (S.tick){ clearInterval(S.tick); S.tick = null; }
 
 function viewSQuestion(){
   var ses = S.session, i = ses.qIndex, q = ses.questions[i];
-  var num = h('span', {class:'timer-num'}, String(ses.seconds));
+  var num = h('span', {class:'timer-num'}, String(QUESTION_SECONDS));
   var bar = h('i');
   var timer = h('div', {class:'timer'}, h('div', {class:'timer-track'}, bar), num);
   var status = h('p', {class:'muted', 'aria-live':'polite'});
@@ -905,7 +906,7 @@ function markLocked(){
 async function pick(i, j){
   if (S.locked) return;
   S.locked = true;
-  var ses = S.session, t = Math.min(performance.now() - S.qRecv, ses.seconds * 1000);
+  var ses = S.session, t = Math.min(performance.now() - S.qRecv, QUESTION_SECONDS * 1000);
   var rec = {c:j, t:Math.round(t)};
   S.myAns[i] = rec;
   Array.prototype.forEach.call(S.ui.opts.children, function(b, k){ b.classList.toggle('sel', k === j); });
@@ -922,7 +923,7 @@ function viewSReveal(){
   var ses = S.session, i = ses.qIndex, q = ses.questions[i], correct = ses.correct;
   var mine = S.myAns[i];
   var ok = !!mine && mine.c === correct;
-  var earned = pts(ok, mine ? mine.t : 0, ses.seconds);
+  var earned = pts(ok, mine ? mine.t : 0, QUESTION_SECONDS);
   var r = myRank();
   mount(h('div', {class:'stack'},
     h('div', {class:'meta'}, 'Question ' + (i + 1) + ' of ' + ses.total),
