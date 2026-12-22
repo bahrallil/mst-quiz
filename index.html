@@ -188,6 +188,7 @@ function append(el, kid){
 function mount(){ var kids = Array.prototype.slice.call(arguments); app.replaceChildren.apply(app, kids); }
 function notice(text, isErr){ return h('div', {class:'notice' + (isErr ? ' err' : ''), role: isErr ? 'alert' : 'status'}, text); }
 var LETTERS = 'ABCD';
+var QUESTION_SECONDS = 20;
 function pts(ok, t, seconds){
   if (!ok) return 0;
   var total = seconds * 1000;
@@ -195,7 +196,7 @@ function pts(ok, t, seconds){
 }
 
 /* ---------- state ---------- */
-var H = { view:'setup', tab:'api', quiz:[], topic:'', notes:'', count:10, diff:'mixed', lang:'auto', seconds:20, title:'',
+var H = { view:'setup', tab:'api', quiz:[], topic:'', notes:'', count:10, diff:'mixed', lang:'auto', seconds:QUESTION_SECONDS, title:'',
           code:null, session:null, key:null, players:[], ans:new Map(), board:[], qIndex:-1, qStarted:0,
           tick:null, revealing:false, unsubs:[], ui:{}, genCtl:null, pasted:'' };
 var S = { view:'join', code:null, name:'', session:null, board:[], myAns:{}, players:0, review:null,
@@ -265,15 +266,15 @@ function optionSelects(){
   var count = h('select', {id:'count'}, [5,10,15,20].map(function(n){ return h('option', {value:String(n), selected: n === H.count}, n + ' questions'); }));
   var diff = h('select', {id:'diff'}, [['easy','Easy'],['mixed','Mixed'],['hard','Hard (exam level)']].map(function(o){ return h('option', {value:o[0], selected:o[0] === H.diff}, o[1]); }));
   var lang = h('select', {id:'lang'}, [['auto','Same language as the material'],['English','English'],['French','Français'],['Arabic','العربية']].map(function(o){ return h('option', {value:o[0], selected:o[0] === H.lang}, o[1]); }));
-  var secs = h('select', {id:'secs'}, [15,20,30,45,60].map(function(n){ return h('option', {value:String(n), selected:n === H.seconds}, n + ' seconds per question'); }));
-  return {count:count, diff:diff, lang:lang, secs:secs,
+  var secs = h('div', {class:'notice', role:'status'}, '20 seconds per question');
+  return {count:count, diff:diff, lang:lang,
     node:h('div', {class:'grid2'},
       h('div', {}, h('label', {for:'count'}, 'Length'), count),
       h('div', {}, h('label', {for:'diff'}, 'Difficulty'), diff),
       h('div', {}, h('label', {for:'lang'}, 'Language'), lang),
-      h('div', {}, h('label', {for:'secs'}, 'Time limit'), secs))};
+      h('div', {}, h('label', {}, 'Time limit'), secs))};
 }
-function readOptions(o){ H.count = +o.count.value; H.diff = o.diff.value; H.lang = o.lang.value; H.seconds = +o.secs.value; }
+function readOptions(o){ H.count = +o.count.value; H.diff = o.diff.value; H.lang = o.lang.value; H.seconds = QUESTION_SECONDS; }
 
 function panelApi(){
   var key = h('input', {id:'apikey', type:'password', autocomplete:'off', value:store.get('amphi.apikey') || '', placeholder:'sk-ant-…'});
@@ -471,13 +472,13 @@ async function createSession(){
     if (!ex.exists()) break;
   }
   var quiz = H.quiz;
-  var session = {hostUid:uid, code:code, title:H.title, status:'lobby', qIndex:-1, total:quiz.length, seconds:H.seconds,
+  var session = {hostUid:uid, code:code, title:H.title, status:'lobby', qIndex:-1, total:quiz.length, seconds:QUESTION_SECONDS,
     questions:quiz.map(function(x){ return {q:x.q, o:x.options}; }), qStartedAt:0, correct:-1, createdAt:Date.now()};
   var key = {hostUid:uid, answers:quiz.map(function(x){ return x.answer; }), explanations:quiz.map(function(x){ return x.explanation || ''; })};
   await R('keys/' + code).set(key);
   await R('sessions/' + code).set(session);
   await R('scores/' + code).set({upTo:-1});
-  H.code = code; H.session = session; H.key = key; H.seconds = session.seconds; H.qIndex = -1; H.board = [];
+  H.code = code; H.session = session; H.key = key; H.seconds = QUESTION_SECONDS; H.qIndex = -1; H.board = [];
   store.set('amphi.code', code);
   hostSubscribe();
   H.view = 'lobby'; renderHost();
@@ -508,7 +509,7 @@ async function resumeHost(code){
     var s = await R('sessions/' + code).get();
     var k = await R('keys/' + code).get();
     if (!s.exists() || !k.exists()){ store.del('amphi.code'); H.view = 'setup'; renderHost(); return; }
-    H.code = code; H.session = s.val(); H.key = k.val(); H.seconds = H.session.seconds;
+    H.code = code; H.session = s.val(); H.key = k.val(); H.seconds = QUESTION_SECONDS; H.session.seconds = QUESTION_SECONDS;
     H.key.answers = Array.prototype.slice.call(H.key.answers || []);
     H.key.explanations = Array.prototype.slice.call(H.key.explanations || []);
     H.session.questions = Array.prototype.slice.call(H.session.questions || []);
@@ -566,9 +567,9 @@ function updateLobby(){
 /* ----- running the questions ----- */
 async function startQuestion(i){
   H.qIndex = i; H.view = 'question'; H.revealing = false; H.qStarted = Date.now();
-  H.session.status = 'question'; H.session.qIndex = i; H.session.qStartedAt = H.qStarted; H.session.correct = -1;
+  H.session.status = 'question'; H.session.qIndex = i; H.session.qStartedAt = H.qStarted; H.session.correct = -1; H.session.seconds = QUESTION_SECONDS; H.seconds = QUESTION_SECONDS;
   try {
-    await R('sessions/' + H.code).update({status:'question', qIndex:i, qStartedAt:H.qStarted, correct:-1});
+    await R('sessions/' + H.code).update({status:'question', qIndex:i, qStartedAt:H.qStarted, correct:-1, seconds:QUESTION_SECONDS});
   } catch(e){ mount(notice('Could not start the question. Check your connection.', true)); return; }
   renderHost();
   startTicker();
